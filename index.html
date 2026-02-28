@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Nexora V2 Deployment Panel</title>
+<style>
+body {
+font-family: 'Courier New', monospace;
+background: linear-gradient(135deg, #0f0f0f, #1a1a1a);
+color: #f0f0f0;
+padding: 20px;
+}
+h1 {
+text-align: center;
+margin-bottom: 20px;
+font-size: 28px;
+}
+button {
+padding: 12px 20px;
+margin: 5px;
+font-size: 16px;
+border: none;
+border-radius: 8px;
+cursor: pointer;
+transition: all 0.25s ease;
+}
+button:hover {
+transform: scale(1.05);
+background: #0af;
+color: #fff;
+}
+button:active {
+transform: scale(0.95);
+}
+input {
+padding: 10px;
+margin: 5px 0;
+font-size: 16px;
+border-radius: 6px;
+border: 1px solid #333;
+width: 250px;
+}
+#qr { width: 250px; height: 250px; background: #fff; display: block; margin: 10px 0; border-radius: 12px; }
+#code, #status { margin: 10px 0; font-weight: bold; }
+#methodSelection button {
+background: linear-gradient(90deg, #0af, #0fc);
+color: #fff;
+font-weight: bold;
+}
+.hidden { display: none; }
+pre {
+background: #222;
+padding: 10px;
+border-radius: 8px;
+overflow-x: auto;
+}
+#copyCodeBtn {
+background: #0af;
+color: #fff;
+border-radius: 6px;
+padding: 8px 12px;
+cursor: pointer;
+transition: all 0.3s ease;
+display: none;
+}
+#copyCodeBtn:hover { background: #0fc; transform: scale(1.05); }
+#copyCodeBtn:active { transform: scale(0.95); }
+</style>
+</head>
+<body>
+<h1>Nexora V2 Public Deployment Panel</h1>
+<!-- Method Selection -->
+<div id="methodSelection">
+<p style="font-weight:bold;">Select Deployment Method:</p>
+<button onclick="chooseMethod('qr')">QR Login</button>
+<button onclick="chooseMethod('code')">Code Login</button>
+</div>
+<!-- QR Section -->
+<div id="qrSection" class="hidden">
+<h2>QR Code:</h2>
+<img id="qr" src="">
+</div>
+<!-- Code Section -->
+<div id="codeSection" class="hidden">
+<label>Phone Number:</label><br>
+<input id="phone" placeholder="234xxxxxxxxxx"><br>
+</div>
+<!-- Shared Inputs -->
+<div id="sharedInputs" class="hidden">
+<label>User ID:</label><br>
+<input id="userId" placeholder="User ID"><br>
+<label>Authorization Key:</label><br>
+<input id="authKey" placeholder="Auth Key"><br>
+<button id="startBtn" onclick="startBot()">Start Bot</button>
+<button onclick="stopBot()">Stop Bot</button>
+</div>
+<!-- Pairing Code -->
+<h2>Pairing Code:</h2>
+<div style="display:flex; align-items:center; gap:10px;">
+<div id="code"></div>
+<button id="copyCodeBtn">Copy Code</button>
+</div>
+<!-- Status -->
+<h2>Status:</h2>
+<div id="status"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const qrSection = document.getElementById("qrSection");
+const codeSection = document.getElementById("codeSection");
+const sharedInputs = document.getElementById("sharedInputs");
+const codeDiv = document.getElementById("code");
+const copyBtn = document.getElementById("copyCodeBtn");
+function chooseMethod(method) {
+sharedInputs.classList.remove("hidden");
+if(method === "qr") {
+qrSection.classList.remove("hidden");
+codeSection.classList.add("hidden");
+socket.emit("start-bot-qr", document.getElementById("userId").value);
+} else {
+qrSection.classList.add("hidden");
+codeSection.classList.remove("hidden");
+}
+document.getElementById("methodSelection").classList.add("hidden");
+}
+function startBot() {
+const userId = document.getElementById("userId").value;
+const key = document.getElementById("authKey").value;
+const phone = document.getElementById("phone").value;
+fetch("/api/start-bot", {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({ userId, authKey: key, phoneNumber: phone })
+})
+.then(res => res.json())
+.then(data => alert(data.message))
+}
+function stopBot() {
+const userId = document.getElementById("userId").value;
+const key = document.getElementById("authKey").value;
+fetch("/api/stop-bot", {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({ userId, authKey: key })
+})
+.then(res => res.json())
+.then(data => alert(data.message))
+}
+// Socket.io events
+socket.on("qr", qr => {
+const qrImg = "data:image/png;base64," + qr;
+document.getElementById("qr").src = qrImg;
+});
+socket.on("pairing-code", code => {
+codeDiv.innerText = code;
+copyBtn.style.display = "inline-block";
+});
+copyBtn.addEventListener("click", () => {
+    if(codeDiv.innerText) {
+navigator.clipboard.writeText(codeDiv.innerText)
+.then(() => {
+copyBtn.innerText = "Copied!";
+setTimeout(() => copyBtn.innerText = "Copy Code", 1500);
+})
+.catch(err => {
+copyBtn.innerText = "Error!";
+console.error("Failed to copy:", err);
+});
+}
+});
+socket.on("connected", () => document.getElementById("status").innerText = "✅ Bot Connected");
+socket.on("disconnected", () => document.getElementById("status").innerText = "❌ Bot Disconnected");
+socket.on("error", err => document.getElementById("status").innerText = "❌ " + err);
+</script>
+</body>
+</html>
